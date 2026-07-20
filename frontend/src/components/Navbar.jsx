@@ -98,13 +98,13 @@ const Navbar = () => {
       onClick={onClick}
       className={`relative text-xs font-semibold tracking-wide transition-all ${
         location.pathname === path
-          ? "text-primary font-bold"
+          ? "text-white font-bold drop-shadow-sm"
           : "text-white/70 hover:text-white"
       }`}
     >
       {label}
       {location.pathname === path && (
-        <span className="absolute left-0 -bottom-1 h-[2px] w-full bg-primary rounded-full"></span>
+        <span className="absolute left-0 -bottom-1 h-[2px] w-full bg-cyan-400 rounded-full shadow-[0_0_8px_#22d3ee]"></span>
       )}
     </Link>
   );

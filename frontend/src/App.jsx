@@ -14,6 +14,7 @@ import useWishlistStore from "./store/wishlistStore";
 // Components
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import ScrollToTop from "./components/ScrollToTop";
 
 // Pages
 import Landing from "./pages/Landing";
@@ -91,6 +92,7 @@ function AppContent() {
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-on-background">
+      <ScrollToTop />
       <Navbar />
 
       <div className="flex-grow">

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import useAuthStore from "../store/authStore";
 import ListingCard from "../components/ListingCard";
 import BillboardCard from "../components/BillboardCard";
+import AdminBroadcastCard from "../components/AdminBroadcastCard";
 import VerificationPending from "../components/VerificationPending";
 import axios from "axios";
 
@@ -111,39 +112,23 @@ const StudentDashboard = () => {
           </div>
         </div>
 
-        {/* Floating Glass Billboard Card for Featured Approved Listing */}
-        {featuredListings.length > 0 ? (
-          <BillboardCard listing={featuredListings[0]} />
-        ) : activeBanner ? (
-          <div className="glass-card rounded-3xl border border-white/10 bg-gradient-to-r from-cyan-950/40 via-purple-950/30 to-black/80 relative overflow-hidden flex flex-col md:flex-row items-center justify-between p-6 md:p-8 gap-6">
-            <div className="space-y-3 max-w-2xl relative z-10">
-              <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-400 text-[10px] font-bold uppercase tracking-wider">
-                Campus Announcement
-              </span>
-              <h2 className="text-2xl md:text-3xl font-bold text-white leading-tight">
-                {activeBanner.title}
-              </h2>
-              {activeBanner.subtitle && (
-                <p className="text-xs md:text-sm text-white/70">
-                  {activeBanner.subtitle}
-                </p>
-              )}
-              <Link
-                to={activeBanner.cta_link || "/explore"}
-                className="inline-block bg-white text-black font-bold text-xs px-6 py-2.5 rounded-xl hover:bg-white/90 transition-all"
-              >
-                {activeBanner.cta_text || "Explore Now"}
-              </Link>
-            </div>
-            {activeBanner.image_url && (
-              <img
-                src={activeBanner.image_url}
-                alt=""
-                className="w-full md:w-64 h-36 rounded-2xl object-cover border border-white/10 shrink-0"
-              />
+        {/* Hero Billboard Grid: Left Billboard (2/3) + Right Admin Broadcast (1/3) */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+          <div className="lg:col-span-2 min-h-[260px]">
+            {featuredListings.length > 0 ? (
+              <BillboardCard listings={featuredListings} />
+            ) : (
+              <div className="glass-card h-full p-8 rounded-[32px] border border-white/10 bg-white/5 flex flex-col justify-center items-center text-center">
+                <span className="material-symbols-outlined text-4xl text-white/30 mb-2">rocket_launch</span>
+                <p className="text-xs text-white/60 font-medium">No active featured billboard ads right now.</p>
+              </div>
             )}
           </div>
-        ) : null}
+
+          <div className="lg:col-span-1 min-h-[260px]">
+            <AdminBroadcastCard banner={activeBanner} />
+          </div>
+        </div>
 
         {/* Quick Stats Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
@@ -195,7 +180,8 @@ const StudentDashboard = () => {
               {topSellers.slice(0, 3).map((seller) => (
                 <div
                   key={seller.id}
-                  className="glass-card p-5 rounded-3xl border border-white/10 bg-white/5 flex items-center justify-between gap-4"
+                  onClick={() => navigate(`/seller/${seller.id}`)}
+                  className="glass-card p-5 rounded-3xl border border-white/10 bg-white/5 flex items-center justify-between gap-4 cursor-pointer hover:bg-white/10 transition-all"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <img

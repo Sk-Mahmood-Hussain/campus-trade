@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import useAuthStore from "../store/authStore";
 import ListingCard from "../components/ListingCard";
 import BillboardCard from "../components/BillboardCard";
+import AdminBroadcastCard from "../components/AdminBroadcastCard";
 import axios from "axios";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -142,30 +143,12 @@ const Landing = () => {
           </div>
 
           {/* Left Aligned Floating Glass Billboard Card */}
-          <div className="lg:col-span-6 flex justify-center lg:justify-end">
+          <div className="lg:col-span-6 flex justify-center lg:justify-end w-full">
             {featuredListings.length > 0 ? (
-              <BillboardCard listing={featuredListings[0]} />
-            ) : activeBanner ? (
-              <div className="glass-card max-w-xl w-full p-8 rounded-[32px] border border-white/10 bg-gradient-to-br from-purple-950/50 via-purple-900/30 to-black/80 relative overflow-hidden shadow-2xl space-y-4">
-                <span className="px-3 py-1 rounded-full bg-primary/30 border border-primary/40 text-primary text-xs font-bold uppercase tracking-wider inline-block">
-                  Featured Announcement
-                </span>
-                <h2 className="text-2xl md:text-3xl font-bold text-white leading-tight">
-                  {activeBanner.title}
-                </h2>
-                {activeBanner.subtitle && (
-                  <p className="text-xs md:text-sm text-white/80 leading-relaxed">
-                    {activeBanner.subtitle}
-                  </p>
-                )}
-                <Link
-                  to={activeBanner.cta_link || "/explore"}
-                  className="inline-block bg-primary text-white font-bold text-xs px-6 py-3 rounded-xl neon-glow transition-all"
-                >
-                  {activeBanner.cta_text || "Explore Now"}
-                </Link>
-              </div>
-            ) : null}
+              <BillboardCard listings={featuredListings} />
+            ) : (
+              <AdminBroadcastCard banner={activeBanner} />
+            )}
           </div>
         </section>
 

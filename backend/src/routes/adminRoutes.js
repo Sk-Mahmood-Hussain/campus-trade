@@ -3,12 +3,14 @@ import {
   getPendingVerifications,
   verifyStudent,
   rejectVerification,
+  requestReupload,
   toggleBanUser,
   getListingReports,
   resolveListingReport,
   requestFeatured,
   getFeaturedRequests,
   handleFeaturedRequest,
+  getModerationLogs,
   getAnalytics,
   fileReport,
   checkListingReportStatus
@@ -26,6 +28,7 @@ router.post('/featured-requests', protect, checkProfileComplete, checkVerified, 
 router.get('/verifications', protect, restrictTo('admin'), getPendingVerifications);
 router.post('/verifications/:userId/approve', protect, restrictTo('admin'), verifyStudent);
 router.post('/verifications/:userId/reject', protect, restrictTo('admin'), rejectVerification);
+router.post('/verifications/:userId/request-reupload', protect, restrictTo('admin'), requestReupload);
 router.post('/users/:userId/ban', protect, restrictTo('admin'), toggleBanUser);
 
 router.get('/reports', protect, restrictTo('admin'), getListingReports);
@@ -34,6 +37,7 @@ router.post('/reports/:reportId/resolve', protect, restrictTo('admin'), resolveL
 router.get('/featured-requests', protect, restrictTo('admin'), getFeaturedRequests);
 router.post('/featured-requests/:requestId/handle', protect, restrictTo('admin'), handleFeaturedRequest);
 
+router.get('/moderation-logs', protect, restrictTo('admin'), getModerationLogs);
 router.get('/analytics', protect, restrictTo('admin'), getAnalytics);
 
 export default router;

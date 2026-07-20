@@ -3,6 +3,7 @@ import { uploadToCloudinary } from "../middlewares/upload.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
+import { parseBoolean } from "../utils/parseBoolean.js";
 
 dotenv.config();
 
@@ -44,6 +45,17 @@ export const createListing = async (req, res) => {
       }
     }
 
+    const isCampusPickup = parseBoolean(campus_pickup, false) ? 1 : 0;
+    const isLocalDelivery = parseBoolean(local_delivery, false) ? 1 : 0;
+
+    // Price handling: Never convert missing price into 0. Keep NULL if missing or not sell.
+    let parsedPrice = null;
+    if (type === "sell" && price !== undefined && price !== "" && price !== null) {
+      parsedPrice = parseFloat(price);
+    } else if (price !== undefined && price !== "" && price !== null) {
+      parsedPrice = parseFloat(price);
+    }
+
     const [result] = await pool.query(
       `
       INSERT INTO listings (
@@ -73,16 +85,16 @@ export const createListing = async (req, res) => {
         description,
         category_id,
         type,
-        condition_status,
-        price || null,
-        original_price || null,
-        hourly_rate || null,
-        daily_rate || null,
-        weekly_rate || null,
-        security_deposit || null,
+        condition_status || "good",
+        parsedPrice,
+        original_price ? parseFloat(original_price) : null,
+        hourly_rate ? parseFloat(hourly_rate) : null,
+        daily_rate ? parseFloat(daily_rate) : null,
+        weekly_rate ? parseFloat(weekly_rate) : null,
+        security_deposit ? parseFloat(security_deposit) : null,
         pickup_address || null,
-        campus_pickup || false,
-        local_delivery || false,
+        isCampusPickup,
+        isLocalDelivery,
         req.user.university_id,
         JSON.stringify(imageUrls),
       ]
@@ -154,25 +166,81 @@ export const updateListing = async (req, res) => {
       });
     }
 
-    let imageUrls = JSON.parse(listing.images || "[]");
+    // Parse stored DB images as ultimate fallback
+    let dbStoredImages = [];
+    try {
+      if (typeof listing.images === "string") {
+        dbStoredImages = JSON.parse(listing.images);
+      } else if (Array.isArray(listing.images)) {
+        dbStoredImages = listing.images;
+      }
+    } catch {
+      dbStoredImages = [];
+    }
+
+    let finalImages = [];
+    if (req.body.existing_images !== undefined) {
+      try {
+        const parsed = typeof req.body.existing_images === "string"
+          ? JSON.parse(req.body.existing_images)
+          : req.body.existing_images;
+        if (Array.isArray(parsed)) {
+          finalImages = parsed;
+        } else {
+          finalImages = dbStoredImages;
+        }
+      } catch {
+        finalImages = dbStoredImages;
+      }
+    } else {
+      finalImages = dbStoredImages;
+    }
 
     if (req.files?.length > 0) {
-      imageUrls = [];
-
       for (const file of req.files) {
         const url = await uploadToCloudinary(
           file.buffer,
           "campustrade/listings"
         );
-        imageUrls.push(url);
+        finalImages.push(url);
       }
     }
 
-    const updatedData = {
-      ...listing,
-      ...req.body,
-      images: JSON.stringify(imageUrls),
-    };
+    // Protect against accidentally deleting all valid images
+    if (finalImages.length === 0 && dbStoredImages.length > 0 && (!req.files || req.files.length === 0)) {
+      finalImages = dbStoredImages;
+    }
+
+    const title = req.body.title || listing.title;
+    const description = req.body.description || listing.description;
+    const category_id = req.body.category_id || listing.category_id;
+    const type = req.body.type || listing.type;
+    const condition_status = req.body.condition_status || listing.condition_status;
+
+    // Price handling: Never convert missing price into 0
+    let price = listing.price;
+    if (req.body.price !== undefined) {
+      if (req.body.price === "" || req.body.price === null) {
+        price = null;
+      } else {
+        price = parseFloat(req.body.price);
+      }
+    }
+
+    const original_price = req.body.original_price !== undefined ? (req.body.original_price ? parseFloat(req.body.original_price) : null) : listing.original_price;
+    const hourly_rate = req.body.hourly_rate !== undefined ? (req.body.hourly_rate ? parseFloat(req.body.hourly_rate) : null) : listing.hourly_rate;
+    const daily_rate = req.body.daily_rate !== undefined ? (req.body.daily_rate ? parseFloat(req.body.daily_rate) : null) : listing.daily_rate;
+    const weekly_rate = req.body.weekly_rate !== undefined ? (req.body.weekly_rate ? parseFloat(req.body.weekly_rate) : null) : listing.weekly_rate;
+    const security_deposit = req.body.security_deposit !== undefined ? (req.body.security_deposit ? parseFloat(req.body.security_deposit) : null) : listing.security_deposit;
+    const pickup_address = req.body.pickup_address !== undefined ? req.body.pickup_address : listing.pickup_address;
+    
+    const campus_pickup = req.body.campus_pickup !== undefined
+      ? (parseBoolean(req.body.campus_pickup) ? 1 : 0)
+      : listing.campus_pickup;
+      
+    const local_delivery = req.body.local_delivery !== undefined
+      ? (parseBoolean(req.body.local_delivery) ? 1 : 0)
+      : listing.local_delivery;
 
     await pool.query(
       `
@@ -192,25 +260,26 @@ export const updateListing = async (req, res) => {
         pickup_address = ?,
         campus_pickup = ?,
         local_delivery = ?,
-        images = ?
+        images = ?,
+        updated_at = NOW()
       WHERE id = ?
       `,
       [
-        updatedData.title,
-        updatedData.description,
-        updatedData.category_id,
-        updatedData.type,
-        updatedData.condition_status,
-        updatedData.price,
-        updatedData.original_price,
-        updatedData.hourly_rate,
-        updatedData.daily_rate,
-        updatedData.weekly_rate,
-        updatedData.security_deposit,
-        updatedData.pickup_address,
-        updatedData.campus_pickup,
-        updatedData.local_delivery,
-        updatedData.images,
+        title,
+        description,
+        category_id,
+        type,
+        condition_status,
+        price,
+        original_price,
+        hourly_rate,
+        daily_rate,
+        weekly_rate,
+        security_deposit,
+        pickup_address,
+        campus_pickup,
+        local_delivery,
+        JSON.stringify(finalImages),
         id,
       ]
     );
@@ -351,7 +420,7 @@ export const getListings = async (req, res) => {
       SELECT l.*, c.name AS category_name, COALESCE(u.name, su.name, 'Campus Marketplace') AS university_name, 
       COALESCE(s.name, 'Campus Student') AS seller_name, COALESCE(s.rating, 5) AS seller_rating, 
       COALESCE(s.is_verified, FALSE) AS seller_is_verified, s.profile_photo AS seller_photo,
-      (SELECT COUNT(*) FROM featured_requests fr WHERE fr.listing_id = l.id AND fr.status = 'approved') AS is_featured,
+      (l.is_featured = TRUE AND (l.boost_end_date IS NULL OR l.boost_end_date > NOW())) AS is_featured,
       (SELECT COUNT(*) FROM wishlist w WHERE w.listing_id = l.id AND w.user_id = ?) AS is_wishlisted
       FROM listings l
       LEFT JOIN categories c ON l.category_id = c.id
@@ -411,9 +480,9 @@ export const getListings = async (req, res) => {
       query += ` AND s.is_verified = TRUE`;
     }
 
-    // Featured Listings filter
+    // Featured Listings filter using single source of truth
     if (featured === "true") {
-      query += ` AND (l.id IN (SELECT listing_id FROM featured_requests WHERE status = 'approved') OR l.views > 5)`;
+      query += ` AND (l.is_featured = TRUE AND (l.boost_end_date IS NULL OR l.boost_end_date > NOW()))`;
     }
 
     // Sorting
@@ -451,7 +520,7 @@ export const getListingById = async (req, res) => {
     const [rows] = await pool.query(
       `SELECT l.*, c.name AS category_name, u.name AS university_name, 
               s.name AS seller_name, s.email AS seller_email, s.phone AS seller_phone, s.profile_photo AS seller_photo, s.rating AS seller_rating,
-              (SELECT COUNT(*) FROM featured_requests fr WHERE fr.listing_id = l.id AND fr.status = 'approved') AS is_featured
+              (l.is_featured = TRUE AND (l.boost_end_date IS NULL OR l.boost_end_date > NOW())) AS is_featured
        FROM listings l
        JOIN categories c ON l.category_id = c.id
        JOIN universities u ON l.university_id = u.id

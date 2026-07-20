@@ -12,6 +12,8 @@ const CreateListing = () => {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [loadingCategories, setLoadingCategories] = useState(true);
   const [type, setType] = useState("sell");
   const [condition, setCondition] = useState("good");
   const [price, setPrice] = useState("");
@@ -23,12 +25,12 @@ const CreateListing = () => {
   const [pickupAddress, setPickupAddress] = useState("");
   const [campusPickup, setCampusPickup] = useState(false);
   const [localDelivery, setLocalDelivery] = useState(false);
+  const [existingImages, setExistingImages] = useState([]);
+  const [newFiles, setNewFiles] = useState([]);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const [images, setImages] = useState([]);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
-  const [categories, setCategories] = useState([]);
-  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [updatedAt, setUpdatedAt] = useState(null);
 
   useEffect(() => {
     if (!token) return;
@@ -48,11 +50,6 @@ const CreateListing = () => {
 
     fetchCategories();
   }, [token]);
-
-  const imagePreviews = useMemo(
-    () => images.map((file) => URL.createObjectURL(file)),
-    [images],
-  );
 
   useEffect(() => {
     if (!isEditMode) return;
@@ -79,19 +76,44 @@ const CreateListing = () => {
         setPickupAddress(listing.pickup_address || "");
         setCampusPickup(Boolean(listing.campus_pickup));
         setLocalDelivery(Boolean(listing.local_delivery));
+        setUpdatedAt(listing.updated_at || listing.created_at);
+
+        let parsed = [];
+        try {
+          if (typeof listing.images === "string") {
+            parsed = JSON.parse(listing.images);
+          } else if (Array.isArray(listing.images)) {
+            parsed = listing.images;
+          }
+        } catch {
+          parsed = [];
+        }
+        setExistingImages(parsed);
       } catch (err) {
-        console.error(err);
+        console.error("Failed to fetch listing for edit", err);
       }
     };
 
     fetchListing();
   }, [id, isEditMode]);
 
+  const newFilePreviews = useMemo(
+    () => newFiles.map((file) => URL.createObjectURL(file)),
+    [newFiles]
+  );
+
   useEffect(() => {
     return () => {
-      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+      newFilePreviews.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [imagePreviews]);
+  }, [newFilePreviews]);
+
+  const allPreviews = useMemo(() => {
+    return [
+      ...existingImages.map((url, index) => ({ type: "existing", src: url, originalIndex: index })),
+      ...newFilePreviews.map((url, index) => ({ type: "new", src: url, originalIndex: index })),
+    ];
+  }, [existingImages, newFilePreviews]);
 
   const resetForm = () => {
     setTitle("");
@@ -109,15 +131,16 @@ const CreateListing = () => {
     setCampusPickup(false);
     setLocalDelivery(false);
     setSelectedImageIndex(0);
-    setImages([]);
+    setExistingImages([]);
+    setNewFiles([]);
   };
 
   const handleFileChange = (e) => {
     const files = Array.from(e.target.files || []);
-    if (images.length + files.length > 6) {
-      return alert("You can upload up to 6 photos.");
+    if (existingImages.length + newFiles.length + files.length > 6) {
+      return alert("You can upload up to 6 photos in total.");
     }
-    setImages((current) => [...current, ...files]);
+    setNewFiles((current) => [...current, ...files]);
   };
 
   const handleSelectMainImage = (index) => {
@@ -128,14 +151,21 @@ const CreateListing = () => {
     e.preventDefault();
     const dropped = Array.from(e.dataTransfer.files || []);
     const imageFiles = dropped.filter((file) => file.type.startsWith("image/"));
-    if (images.length + imageFiles.length > 6) {
-      return alert("You can upload up to 6 photos.");
+    if (existingImages.length + newFiles.length + imageFiles.length > 6) {
+      return alert("You can upload up to 6 photos in total.");
     }
-    setImages((current) => [...current, ...imageFiles]);
+    setNewFiles((current) => [...current, ...imageFiles]);
   };
 
-  const removeImage = (index) => {
-    setImages((current) => current.filter((_, idx) => idx !== index));
+  const removeImage = (previewItem) => {
+    if (previewItem.type === "existing") {
+      setExistingImages((current) => current.filter((_, idx) => idx !== previewItem.originalIndex));
+    } else {
+      setNewFiles((current) => current.filter((_, idx) => idx !== previewItem.originalIndex));
+    }
+    if (selectedImageIndex >= allPreviews.length - 1) {
+      setSelectedImageIndex(Math.max(0, allPreviews.length - 2));
+    }
   };
 
   const handleGenerateAiDescription = async () => {
@@ -149,7 +179,6 @@ const CreateListing = () => {
 
     try {
       const res = await axios.post(
-        
         `${import.meta.env.VITE_API_URL}/api/listings/generate-description`,
         { title, category: catName, condition },
         { headers: { Authorization: `Bearer ${token}` } },
@@ -165,10 +194,10 @@ const CreateListing = () => {
     }
   };
 
-const handleCreateListing = async (e) => {
+  const handleCreateListing = async (e) => {
     e.preventDefault();
 
-    if (images.length === 0) {
+    if (existingImages.length === 0 && newFiles.length === 0) {
       return alert("Please upload at least one image of your item.");
     }
 
@@ -199,10 +228,11 @@ const handleCreateListing = async (e) => {
     }
 
     formData.append("pickup_address", pickupAddress);
-    formData.append("campus_pickup", campusPickup ? "1" : "0");
-    formData.append("local_delivery", localDelivery ? "1" : "0");
+    formData.append("campus_pickup", campusPickup ? "true" : "false");
+    formData.append("local_delivery", localDelivery ? "true" : "false");
+    formData.append("existing_images", JSON.stringify(existingImages));
 
-    images.forEach((img) => formData.append("images", img));
+    newFiles.forEach((img) => formData.append("images", img));
 
     try {
       if (isEditMode) {
@@ -265,7 +295,7 @@ const handleCreateListing = async (e) => {
   };
 
   const handleCancel = () => {
-    if (images.length > 0 || title.trim() || description.trim()) {
+    if (existingImages.length > 0 || newFiles.length > 0 || title.trim() || description.trim()) {
       if (
         !window.confirm(
           "Are you sure you want to cancel? Any unsaved images or form details will be discarded."
@@ -280,22 +310,32 @@ const handleCreateListing = async (e) => {
   return (
     <div className="min-h-screen bg-background text-on-background pt-24 pb-12 px-6 md:px-12">
       <div className="max-w-7xl mx-auto">
-        <div className="mb-10">
-          <h1 className="text-4xl font-bold mb-3">
-            {isEditMode ? "Edit Campus Listing" : "Create a Premium Listing"}
-          </h1>
-          <p className="text-sm text-on-surface-variant max-w-2xl">
-            Upload your item, set pricing, and publish your listing to the
-            CampusTrade marketplace.
-          </p>
+        <div className="mb-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-4xl font-bold mb-3">
+              {isEditMode ? "Edit Campus Listing" : "Create a Premium Listing"}
+            </h1>
+            <p className="text-sm text-on-surface-variant max-w-2xl">
+              Upload your item, set pricing, and publish your listing to the
+              CampusTrade marketplace.
+            </p>
+          </div>
+          {isEditMode && updatedAt && (
+            <div className="px-4 py-2 rounded-2xl bg-white/5 border border-white/10 text-xs text-white/70 self-start md:self-auto">
+              <span className="text-primary font-bold">Last Updated:</span>{" "}
+              {new Date(updatedAt).toLocaleDateString(undefined, {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+              })}
+            </div>
+          )}
         </div>
 
         <form
           onSubmit={handleCreateListing}
           className="grid gap-6 lg:grid-cols-[1.1fr_1.6fr]"
         >
-          {/* ... Left and Right Column inputs ... */}
-          {/* (Note: Form content maintained) */}
           <div className="glass-card rounded-3xl border border-white/10 bg-white/5 p-6 shadow-xl">
             <div
               className="relative rounded-3xl border-2 border-dashed border-white/10 bg-white/5 p-6 text-center transition hover:border-primary/50"
@@ -313,16 +353,15 @@ const handleCreateListing = async (e) => {
                 className="mx-auto mb-4 block w-full cursor-pointer rounded-2xl border border-white/10 bg-surface-container/80 py-4 text-xs text-on-background file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-primary file:text-on-background hover:file:bg-primary/90"
               />
               <p className="text-xs text-on-surface-variant">
-                Add up to 6 photos. High-quality photos help your listing stand
-                out.
+                Add up to 6 photos. High-quality photos help your listing stand out.
               </p>
             </div>
 
-            {images.length > 0 && (
+            {allPreviews.length > 0 && (
               <div className="mt-6 space-y-4">
                 <div className="relative rounded-3xl overflow-hidden border border-white/10 bg-surface-container">
                   <img
-                    src={imagePreviews[selectedImageIndex] || imagePreviews[0]}
+                    src={allPreviews[selectedImageIndex]?.src || allPreviews[0]?.src}
                     alt="Selected preview"
                     className="w-full h-72 object-cover"
                   />
@@ -332,16 +371,16 @@ const handleCreateListing = async (e) => {
                 </div>
                 <div className="flex items-center justify-between text-xs text-on-surface-variant">
                   <span>
-                    {images.length} photo{images.length === 1 ? "" : "s"}
+                    {allPreviews.length} photo{allPreviews.length === 1 ? "" : "s"}
                   </span>
                   <span>
-                    {selectedImageIndex + 1} of {images.length}
+                    {selectedImageIndex + 1} of {allPreviews.length}
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
-                  {imagePreviews.map((src, index) => (
+                  {allPreviews.map((item, index) => (
                     <div
-                      key={src}
+                      key={`${item.type}-${item.originalIndex}`}
                       onClick={() => handleSelectMainImage(index)}
                       className={`relative overflow-hidden rounded-3xl border cursor-pointer ${
                         selectedImageIndex === index
@@ -350,7 +389,7 @@ const handleCreateListing = async (e) => {
                       }`}
                     >
                       <img
-                        src={src}
+                        src={item.src}
                         alt={`Preview ${index + 1}`}
                         className="h-24 w-full object-cover"
                       />
@@ -358,7 +397,7 @@ const handleCreateListing = async (e) => {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          removeImage(index);
+                          removeImage(item);
                         }}
                         className="absolute right-2 top-2 rounded-full bg-black/70 hover:bg-black p-1 text-white transition-colors"
                       >

@@ -493,15 +493,18 @@ const ProductDetail = () => {
 
             <div className="p-6 rounded-3xl border border-white/10 bg-white/[0.04] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.35)]">
               <div className="flex items-center justify-between gap-4 mb-5">
-                <div className="flex items-center gap-4">
+                <div
+                  onClick={() => listing.seller_id && navigate(`/seller/${listing.seller_id}`)}
+                  className="flex items-center gap-4 cursor-pointer group"
+                >
                   <img
                     src={listing.seller_photo || "/default-avatar.png"}
                     alt={listing.seller_name}
-                    className="w-14 h-14 rounded-full object-cover"
+                    className="w-14 h-14 rounded-full object-cover group-hover:ring-2 ring-primary transition"
                   />
                   <div>
                     <p className="text-sm uppercase opacity-60">Seller</p>
-                    <h3 className="text-xl font-bold">{listing.seller_name}</h3>
+                    <h3 className="text-xl font-bold group-hover:text-primary transition">{listing.seller_name}</h3>
                     <p className="text-xs opacity-70">
                       {listing.university_name}
                     </p>
