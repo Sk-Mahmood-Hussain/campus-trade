@@ -25,6 +25,7 @@ import bannerRoutes from "./routes/bannerRoutes.js";
 dotenv.config();
 
 const app = express();
+app.set("trust proxy", 1);
 
 // Security Headers
 app.use(helmet());
@@ -32,7 +33,7 @@ app.use(helmet());
 // CORS config
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    origin: [process.env.FRONTEND_URL, "http://localhost:5173"],
     methods: ["GET", "POST", "PUT", "DELETE"],
     credentials: true,
   }),
@@ -63,8 +64,10 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      secure: false, // Set to true in production if running HTTPS
-      maxAge: 24 * 60 * 60 * 1000, // 24 hours
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: true,
+      sameSite: "none",
+      maxAge: 24 * 60 * 60 * 1000,
     },
   }),
 );
