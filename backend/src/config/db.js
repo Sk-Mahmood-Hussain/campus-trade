@@ -16,12 +16,21 @@ const pool = mysql.createPool({
   user: process.env.DB_USER || "root",
   password: process.env.DB_PASSWORD || "",
   database: process.env.DB_NAME || "campustrade_db",
+
+  ssl: process.env.DB_SSL === "true"
+    ? {
+        rejectUnauthorized: true,
+        ...(process.env.DB_SSL_CA
+          ? { ca: process.env.DB_SSL_CA.replace(/\\n/g, "\n") }
+          : {}),
+      }
+    : undefined,
+
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
   multipleStatements: true,
 });
-
 // Helper for safe migration execution with expected duplicate error filtering
 const safeMigrate = async (connection, sql, description) => {
   try {
